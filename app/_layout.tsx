@@ -1,24 +1,26 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import 'react-native-reanimated';
+import React from 'react';
+import { PaperProvider } from 'react-native-paper';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
+type IconProps = React.ComponentProps<typeof MaterialCommunityIcons>;
 
-export const unstable_settings = {
-  anchor: '(tabs)',
+const iconSettings = {
+  icon: (props: IconProps) => <MaterialCommunityIcons {...props} />,
 };
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  // Temporarily removed splash screen logic for debugging
+  // const [appIsReady, setAppIsReady] = React.useState(false);
+  // React.useEffect(() => { /* ... */ }, []);
+  // if (!appIsReady) { return null; /* Or your splash component */ }
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <PaperProvider settings={iconSettings}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
+        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>
-      <StatusBar style="auto" />
-    </ThemeProvider>
+    </PaperProvider>
   );
 }

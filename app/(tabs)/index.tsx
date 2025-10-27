@@ -1,98 +1,109 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+// --- DEBUG MARKER ---
+console.log('✅ LOADED file: app/(tabs)/index.tsx — FINAL LAYOUT FIX v3 —', new Date().toISOString());
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useState } from 'react'; // Removed useContext
+import { Alert, Dimensions, FlatList, PermissionsAndroid, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Button, Card, FAB, Text } from 'react-native-paper'; // Removed Appbar
+import Animated, { FadeInUp } from 'react-native-reanimated';
+// Removed SafeAreaView import
+import { BleManager, Device } from 'react-native-ble-plx';
+// Removed DrawerContext import
+
+type Garment = { id: string; name: string; hangerId: string | null; imageUri: string | null; };
+const GARMENTS_STORAGE_KEY = '@SmartCloset:garments_v4';
+
+interface AnimatedCardProps { item: Garment & { index: number }; onSelect: (g: Garment) => void; onFind: (g: Garment) => void; }
+const AnimatedCard: React.FC<AnimatedCardProps> = ({ item, onSelect, onFind }) => ( /* ... Same Card Component ... */
+ <Animated.View entering={FadeInUp.delay(item.index * 100).duration(400)}>
+   <Card style={styles.garmentCard} onPress={() => onSelect(item)}>
+     {item.imageUri?(<Card.Cover source={{ uri: item.imageUri }} style={styles.garmentImage} />):(<View style={styles.garmentImagePlaceholder} />)}
+     <Card.Content style={styles.cardContent}><Text variant="titleMedium" style={styles.garmentName} numberOfLines={1}>{item.name}</Text>{item.hangerId && <Text style={styles.linkedText}>Linked</Text>}</Card.Content>
+     {item.hangerId && (<Card.Actions><Button onPress={() => onFind(item)}>Find</Button></Card.Actions>)}
+   </Card>
+ </Animated.View>
+);
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+ const router = useRouter();
+ // const { openDrawer } = useContext(DrawerContext); // Removed drawer context usage here
+ const bleManager = useMemo(() => new BleManager(), []);
+ const [garments, setGarments] = useState<Garment[]>([]);
+ const [isAppReady, setIsAppReady] = useState(false);
+ const params = useLocalSearchParams<{ newGarmentName?: string; newImageUri?: string }>();
+ const [discoveredDevices, setDiscoveredDevices] = useState<Device[]>([]);
+ const [selectedHanger, setSelectedHanger] = useState<Device | null>(null);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+ // Load/Save/Add Garment useEffects remain the same
+ useEffect(() => { async function load() { try { const json = await AsyncStorage.getItem(GARMENTS_STORAGE_KEY); setGarments(json ? JSON.parse(json) : []); } catch (e) { console.error(e); } finally { setIsAppReady(true); } } load(); }, []);
+ useEffect(() => { if (!isAppReady) return; async function save() { try { await AsyncStorage.setItem(GARMENTS_STORAGE_KEY, JSON.stringify(garments)); } catch (e) { console.error(e); } } save(); }, [garments, isAppReady]);
+ useEffect(() => { if (params.newGarmentName && isAppReady) { const newGarment: Garment = { id: Math.random().toString(), name: params.newGarmentName, hangerId: null, imageUri: params.newImageUri ?? null, }; setGarments((current) => { if (current.some((g) => g.name === newGarment.name && g.imageUri === newGarment.imageUri)) { return current; } return [...current, newGarment]; }); } }, [params.newGarmentName, params.newImageUri, isAppReady]);
+
+ // BLE/Linking functions remain the same
+ async function handleScanPress() { /* ... */ try { const granted = await PermissionsAndroid.requestMultiple([ PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN, PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT, PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION ]); if (granted['android.permission.BLUETOOTH_SCAN'] === 'granted' && granted['android.permission.BLUETOOTH_CONNECT'] === 'granted' && granted['android.permission.ACCESS_FINE_LOCATION'] === 'granted') { console.log('Scanning...'); setDiscoveredDevices([]); bleManager.startDeviceScan(null, null, (error, device) => { if (error) { console.error('Scan Error:', error); return; } if (device) setDiscoveredDevices(prevState => !prevState.find(d => d.id === device.id) ? [...prevState, device] : prevState); }); setTimeout(() => { bleManager.stopDeviceScan(); console.log('Scan stopped.'); }, 5000); } else { Alert.alert('Permissions Denied', 'All permissions are required.'); } } catch (e) { console.error("Permission error: ", e); } }
+ function handleHangerSelect(h: Device) { setSelectedHanger(h); Alert.alert('Hanger Selected', `Tap a garment to link it.`); }
+ function handleGarmentSelect(g: Garment) { if(!selectedHanger){ router.push({ pathname: `/garment/${g.id}`, params: { name: g.name, imageUri: g.imageUri } }); return; } setGarments(c=>c.map(i=>i.id===g.id?{...i,hangerId:selectedHanger.id}:i)); Alert.alert('Link Successful!'); setSelectedHanger(null); }
+ function handleFindGarment(g: Garment) { if(g.hangerId){Alert.alert(`Finding ${g.name}`,`Simulating: Flashing LED.`)}else{Alert.alert('Not Linked')} }
+
+ if (!isAppReady) { return <ActivityIndicator animating size="large" style={styles.loadingIndicator} />; }
+
+ return (
+   // Removed SafeAreaView wrapper from here
+   <View style={styles.container}>
+     <FlatList
+       data={garments.map((g, index) => ({ ...g, index }))}
+       keyExtractor={(item) => item.id}
+       numColumns={2}
+       renderItem={({ item }) => (
+         <AnimatedCard item={item} onSelect={handleGarmentSelect} onFind={handleFindGarment} />
+       )}
+       contentContainerStyle={styles.list} // PaddingBottom handles overlap
+       ListHeaderComponent={
+         <View style={styles.headerContent}>
+           <Button icon="qrcode-scan" mode="contained" onPress={handleScanPress} style={styles.scanButton}>
+             Scan for Hangers
+           </Button>
+           {discoveredDevices.length > 0 && ( /* ... Device List JSX ... */
+             <>
+               <Text style={styles.subtitle}>Nearby Hangers (Tap to Select):</Text>
+               <View style={styles.deviceListContainer}>
+                 <FlatList data={discoveredDevices} renderItem={({ item }) => (<TouchableOpacity onPress={() => handleHangerSelect(item)}><Text style={[styles.deviceText, selectedHanger?.id === item.id && styles.selectedDeviceText]}>{item.name || `Hanger ...${item.id.slice(-6)}`}</Text></TouchableOpacity>)} keyExtractor={item => item.id} style={styles.deviceList}/>
+               </View>
+             </>
+           )}
+         </View>
+       }
+       style={{ flex: 1 }} // Make FlatList fill space below Appbar
+     />
+     <FAB icon="plus" style={styles.fab} onPress={() => router.push('/modal')} />
+   </View>
+ );
 }
 
+// Styles
+const { width } = Dimensions.get('window');
+const cardWidth = width / 2 - 20;
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+ container: { flex: 1, backgroundColor: '#f5f5f5' }, // Just a regular View
+ loadingIndicator: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+ headerContent: { paddingHorizontal: 10 },
+ scanButton: { marginVertical: 15 },
+ list: {
+    paddingBottom: 80, // Keep padding for FAB overlap
+    paddingHorizontal: 5
+ },
+ garmentCard: { width: cardWidth, margin: 5, justifyContent: 'space-between' },
+ garmentImage: { height: cardWidth - 20, borderTopLeftRadius: 12, borderTopRightRadius: 12 },
+ garmentImagePlaceholder: { width: '100%', height: cardWidth - 20, backgroundColor: '#e0e0e0', borderTopLeftRadius: 12, borderTopRightRadius: 12 },
+ cardContent: { paddingTop: 10, alignItems: 'center', minHeight: 60 },
+ garmentName: { textAlign: 'center' },
+ linkedText: { fontSize: 12, color: 'green', fontWeight: 'bold', marginTop: 4 },
+ fab: { position: 'absolute', margin: 16, right: 0, bottom: 0 },
+ // Device list styles
+ subtitle: { fontSize: 16, fontWeight: '600', marginBottom: 5, color: '#555' },
+ deviceListContainer: { maxHeight: 100, marginBottom: 15, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#eee'},
+ deviceList: { flexGrow: 0 },
+ deviceText: { padding: 10, fontSize: 14, borderBottomWidth: 1, borderBottomColor: '#eee' },
+ selectedDeviceText: { backgroundColor: '#e8eaf6', color: '#3f51b5', fontWeight: 'bold' },
 });
